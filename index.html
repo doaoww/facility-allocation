@@ -8,13 +8,20 @@
 (function(){var t;try{t=localStorage.getItem("cfa-theme")}catch(e){}document.documentElement.dataset.theme=t||(matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light")})();</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
-<link rel="stylesheet" href="/css/styles.css?v=20261204af">
+<link rel="stylesheet" href="/css/styles.css?v=20261207ai">
 </head>
 <body>
 <div class="wrap" id="app"></div>
+<div id="ai-widget" hidden>
+  <section id="ai-popup" class="ai-popup" aria-labelledby="ai-title" hidden>
+    <header class="ai-popup-head"><div><span class="ai-avatar" aria-hidden="true">✦</span><div><h2 id="ai-title">Room assistant</h2><p>Here to help you find a space</p></div></div><button type="button" class="ai-close" id="ai-close" aria-label="Close assistant">×</button></header>
+    <div class="ai-popup-body" id="ai-body"></div>
+  </section>
+  <button type="button" id="ai-toggle" class="ai-launcher" aria-label="Open AI room assistant" aria-controls="ai-popup" aria-expanded="false" title="AI room assistant"><svg viewBox="0 0 48 48" fill="none" aria-hidden="true"><path d="M8 22 24 9l16 13v17H8V22Z" fill="currentColor"/><path d="M20 39V28h8v11" stroke="#fff" stroke-width="2.5" stroke-linejoin="round"/><path d="M15 23h2m14 0h2" stroke="#fff" stroke-width="3" stroke-linecap="round"/><path d="M21 20c1.7 2 4.3 2 6 0" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="m36 8 .8 2.2L39 11l-2.2.8L36 14l-.8-2.2L33 11l2.2-.8L36 8Z" fill="#ffe5a4"/></svg><span>AI assistant</span></button>
+</div>
 <dialog id="dlg"><div id="dlgBody"></div></dialog>
 <script src="/js/api.js?v=20261204af"></script>
 <script src="/js/calendar.js?v=20261204af"></script>
-<script src="/js/app.js?v=20261204af"></script>
+<script src="/js/app.js?v=20261207ai"></script>
 </body>
 </html>

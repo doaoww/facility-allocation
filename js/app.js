@@ -47,7 +47,6 @@ function nextSlot() { const d = new Date(); d.setDate(d.getDate() + 1); while (d
 const STAFF = ["Admin", "Facility Manager"];
 const ROUTES = {
   dashboard: { label: "Dashboard" },
-  assistant: { label: "AI assistant" },
   search: { label: "Find a room" },
   recommend: { label: "Recommendations" },
   book: { label: "Book a room" },
@@ -79,7 +78,7 @@ function setMenu(open) {
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("app").classList.contains("nav-open")) { setMenu(false); $("menuBtn").focus(); } });
 function go(r) { setMenu(false); pagerAt.clear(); optFlush(); route = r; try { history.replaceState(null, "", location.pathname + "#" + r); } catch (e) {} render(); window.scrollTo(0, 0); }
-function toLogin(msg) { setMenu(false); $("app").classList.remove("shell"); me = null; closeDlg(); loginMsg = msg || null; render(); }
+function toLogin(msg) { setMenu(false); $("app").classList.remove("shell"); me = null; closeAssistant(); $("ai-widget").hidden = true; $("ai-body").innerHTML = ""; closeDlg(); loginMsg = msg || null; render(); }
 /* Every API call from a page goes through here: session expiry → login page; other errors → onError (or rethrow). */
 async function call(fn, onError) {
   try { return await fn(); }
@@ -102,9 +101,10 @@ async function render() {
     $("retry").onclick = () => render();
     return;
   }
-  if (!Api.hasToken()) { renderLogin(app); return; }
+  if (!Api.hasToken()) { $("ai-widget").hidden = true; renderLogin(app); return; }
   me = await call(() => Api.me());
   if (!me) return;
+  $("ai-widget").hidden = false;
   if (!ROUTES[route]) route = "dashboard";
   const def = ROUTES[route], staff = STAFF.includes(me.role);
   const nav = Object.keys(ROUTES).filter(k => !ROUTES[k].hidden && (!ROUTES[k].roles || ROUTES[k].roles.includes(me.role)));
@@ -139,7 +139,7 @@ async function render() {
     page.innerHTML = `<div class="empty"><h1>Access Denied</h1><p class="muted">The ${def.label.toLowerCase()} page is open to ${def.roles.join(" and ")} accounts only. You are signed in as ${esc(me.role)}.</p><div><button type="button" class="primary" id="back">Back to dashboard</button></div></div>`;
     $("back").onclick = () => go("dashboard"); return;
   }
-  await ({ dashboard: pageDashboard, assistant: pageAssistant, search: pageSearch, recommend: pageRecommend, book: pageBook, requests: pageRequests, approvals: pageApprovals, facilities: pageFacilities, occupancy: pageOccupancy, forecast: pageForecast, optimize: pageOptimize, mycal: pageMyCalendar, roomcal: pageRoomCalendar, admin: pageAdmin, notifications: pageNotifications, analytics: pageAnalytics, timetable: pageTimetable })[route](page);
+  await ({ dashboard: pageDashboard, search: pageSearch, recommend: pageRecommend, book: pageBook, requests: pageRequests, approvals: pageApprovals, facilities: pageFacilities, occupancy: pageOccupancy, forecast: pageForecast, optimize: pageOptimize, mycal: pageMyCalendar, roomcal: pageRoomCalendar, admin: pageAdmin, notifications: pageNotifications, analytics: pageAnalytics, timetable: pageTimetable })[route](page);
   renderFlash();
 }
 function renderFlash() {
@@ -383,11 +383,26 @@ function groupByBlock(rooms) {
       types: Object.entries(types).map(([t, n]) => `${n} × ${t}`) };
   });
 }
+function closeAssistant(focus) {
+  $("ai-popup").hidden = true;
+  $("ai-toggle").setAttribute("aria-expanded", "false");
+  if (focus) $("ai-toggle").focus();
+}
+$("ai-close").onclick = () => closeAssistant(true);
+$("ai-toggle").onclick = async () => {
+  if (!$("ai-popup").hidden) { closeAssistant(true); return; }
+  $("ai-popup").hidden = false;
+  $("ai-toggle").setAttribute("aria-expanded", "true");
+  if (!$("ai-form")) await pageAssistant($("ai-body"));
+  if (!$("ai-popup").hidden && $("ai-query")) $("ai-query").focus();
+};
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("ai-popup").hidden) { closeAssistant(true); e.stopPropagation(); } });
+
 async function pageAssistant(el) {
   const o = await getOptions(); if (!o) return;
-  el.innerHTML = `<div><h1>AI room assistant</h1><p class="muted">Describe the room you need in your own words. Times use your device's time zone. Your request is sent to the AI provider.</p></div>
-    <form class="panel" id="ai-form"><div class="field"><label for="ai-query">What do you need?</label><textarea id="ai-query" rows="4" maxlength="2000" required placeholder="Find a room for 30 people with a projector tomorrow at 14:00 for 90 minutes"></textarea></div>
-    <div class="err" id="ai-error" hidden role="alert"></div><div class="actions" style="justify-content:flex-start"><button class="primary" id="ai-submit" type="submit">Find rooms</button></div></form><div id="ai-result" class="stack" aria-live="polite"></div>`;
+  el.innerHTML = `<div class="ai-welcome"><span class="ai-welcome-icon" aria-hidden="true">⌂</span><div><strong>Hi! Looking for a room?</strong><p>Tell me when, how many people and what equipment you need.</p></div></div>
+    <form class="ai-form" id="ai-form"><div class="field"><label for="ai-query" class="sr-only">Describe the room you need</label><textarea id="ai-query" rows="3" maxlength="2000" required placeholder="A room for 30 people with a projector tomorrow at 14:00 for 90 minutes"></textarea></div>
+    <p class="ai-privacy">Times use your device’s time zone. Your request is sent to the AI provider.</p><div class="err" id="ai-error" hidden role="alert"></div><button class="primary ai-send" id="ai-submit" type="submit">Find rooms <span aria-hidden="true">↗</span></button></form><div id="ai-result" class="stack ai-results" aria-live="polite"></div>`;
   $("ai-form").onsubmit = async e => {
     e.preventDefault();
     const query = $("ai-query").value.trim(), err = $("ai-error"), box = $("ai-result"), button = $("ai-submit");
@@ -402,8 +417,8 @@ async function pageAssistant(el) {
       const r = await call(() => Api.search({ capMin: parsed.capacity, equipment: parsed.equipment, building: parsed.building, start, end }), x => showErr(err, x));
       if (!r) return;
       box.innerHTML = `<div class="panel"><h2>Check your request</h2><p>${esc(parsed.date)} · ${esc(parsed.from)}–${esc(parsed.to)} · ${parsed.capacity} people${parsed.building ? ` · ${esc(parsed.building)}` : ""}</p><p class="muted small">${parsed.equipment.length ? `Equipment: ${esc(parsed.equipment.map(id => (o.equipment.find(x => String(x.id) === String(id)) || {}).name || id).join(", "))}` : "No equipment requested"}${parsed.purpose ? ` · ${esc(parsed.purpose)}` : ""}</p></div>` + (r.results.length ? `<h2>${plural(r.results.length, "room")} available</h2><div class="find-grid">${r.results.map(f => `<div class="panel stack"><div><b>${esc(f.name)}</b><p class="muted small">${esc(f.building)} · ${f.capacity} seats</p></div>${eqTags(f.equipment)}<div><button type="button" data-ai-book="${esc(f.id)}">Choose room</button></div></div>`).join("")}</div>` : `<div class="panel"><h2>No rooms match</h2><p>Try another time or change your requirements.</p><button type="button" id="ai-filters">Open search filters</button></div>`);
-      box.querySelectorAll("[data-ai-book]").forEach(b => b.onclick = () => { bookPrefill = { facilityId: b.dataset.aiBook, date: parsed.date, from: parsed.from, to: parsed.to, attendees: parsed.capacity, purpose: parsed.purpose }; go("book"); });
-      if ($("ai-filters")) $("ai-filters").onclick = () => { searchState = { q: "", type: "", building: parsed.building, floor: "", capMin: parsed.capacity, capMax: "", equipment: parsed.equipment, date: parsed.date, from: parsed.from, to: parsed.to }; go("search"); };
+      box.querySelectorAll("[data-ai-book]").forEach(b => b.onclick = () => { bookPrefill = { facilityId: b.dataset.aiBook, date: parsed.date, from: parsed.from, to: parsed.to, attendees: parsed.capacity, purpose: parsed.purpose }; closeAssistant(); go("book"); });
+      if ($("ai-filters")) $("ai-filters").onclick = () => { searchState = { q: "", type: "", building: parsed.building, floor: "", capMin: parsed.capacity, capMax: "", equipment: parsed.equipment, date: parsed.date, from: parsed.from, to: parsed.to }; closeAssistant(); go("search"); };
     } catch (x) { showErr(err, "Could not process the request. Please check the date and try again."); }
     finally { if (button.isConnected) button.disabled = false; }
   };
