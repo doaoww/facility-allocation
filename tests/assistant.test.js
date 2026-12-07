@@ -12,6 +12,10 @@ const mock = value => async (url, init) => {
 test("assistant extracts a request with known equipment", async () => {
   assert.deepEqual(await interpretRequest("room for 30", options, "valid", { key: "test", fetch: mock(parsed) }), parsed);
 });
+test("assistant resolves equipment names and case-insensitive building names to catalogue values", async () => {
+  const value = { ...parsed, equipment: [" projector "], building: "a" };
+  assert.deepEqual(await interpretRequest("room with projector in building A", options, "aliases", { key: "test", fetch: mock(value) }), parsed);
+});
 test("assistant preserves clarification instead of searching with missing details", async () => {
   const value = { ...parsed, date: "", clarification: "What date?" };
   assert.equal((await interpretRequest("room", options, "clarify", { key: "test", fetch: mock(value) })).clarification, "What date?");

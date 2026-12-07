@@ -33,8 +33,18 @@ async function interpretRequest(message, options, token, config = {}) {
     if (!content) throw new Error("missing response");
     data = JSON.parse(content.text);
   } catch (_) { throw error("AI_UNAVAILABLE", "The AI assistant is unavailable right now. Please try again later."); }
-  const ids = new Set(options.equipment.map(x => String(x.id)));
-  if (!data || typeof data !== "object" || !Array.isArray(data.equipment) || data.equipment.some(x => !ids.has(String(x))) || (data.building && !options.buildings.includes(data.building)) || typeof data.clarification !== "string" || typeof data.purpose !== "string") throw error("AI_UNAVAILABLE", "The assistant returned an invalid response. Please try again.");
+  const equipmentByValue = new Map();
+  for (const item of options.equipment) {
+    equipmentByValue.set(String(item.id).trim().toLowerCase(), String(item.id));
+    equipmentByValue.set(String(item.name).trim().toLowerCase(), String(item.id));
+  }
+  const buildings = new Map(options.buildings.map(name => [String(name).trim().toLowerCase(), name]));
+  if (!data || typeof data !== "object" || !Array.isArray(data.equipment) || typeof data.clarification !== "string" || typeof data.purpose !== "string") throw error("AI_UNAVAILABLE", "The assistant returned an invalid response. Please try again.");
+  const equipment = data.equipment.map(value => equipmentByValue.get(String(value).trim().toLowerCase()));
+  if (equipment.some(value => !value)) throw error("AI_UNAVAILABLE", "The assistant returned an invalid response. Please try again.");
+  const building = data.building ? buildings.get(String(data.building).trim().toLowerCase()) : "";
+  if (data.building && !building) throw error("AI_UNAVAILABLE", "The assistant returned an invalid response. Please try again.");
+  data = { ...data, equipment, building };
   const date = typeof data.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? new Date(data.date + "T00:00:00Z") : new Date(NaN);
   if (!data.clarification && (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== data.date || !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.from) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(data.to) || data.to <= data.from || !Number.isInteger(data.capacity) || data.capacity < 1 || data.capacity > 100000)) throw error("AI_UNAVAILABLE", "The assistant could not understand the request. Please include the date, time, duration and number of people.");
   return data;
