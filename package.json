@@ -8,7 +8,7 @@
     "start": "node server/server.js",
     "dev": "node --watch-path=server --watch-path=.env server/server.js",
     "import:real-schedule": "node scripts/import-real-schedule.js",
-    "test": "node --test tests/qa.test.js tests/occupancy.test.js tests/forecast.test.js tests/optimization.test.js tests/calendar.test.js tests/equipment.test.js tests/notifications.test.js tests/dashboard.test.js tests/registration.test.js tests/timetable.test.js tests/cancel-modify.test.js tests/feedback.test.js tests/real-schedule.test.js"
+    "test": "node --test tests/assistant.test.js tests/qa.test.js tests/occupancy.test.js tests/forecast.test.js tests/optimization.test.js tests/calendar.test.js tests/equipment.test.js tests/notifications.test.js tests/dashboard.test.js tests/registration.test.js tests/timetable.test.js tests/cancel-modify.test.js tests/feedback.test.js tests/real-schedule.test.js"
   },
   "engines": {
     "node": ">=20"

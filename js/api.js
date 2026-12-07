@@ -45,6 +45,7 @@ const Api = (() => {
     equipment: () => call("GET", "/api/equipment"),
     saveEquipment: e => e.id ? call("PUT", `/api/equipment/${encodeURIComponent(e.id)}`, { name: e.name }) : call("POST", "/api/equipment", { name: e.name }),
     deleteEquipment: (id, force) => call("DELETE", `/api/equipment/${encodeURIComponent(id)}${force ? "?force=1" : ""}`),
+    assistant: message => call("POST", "/api/assistant", { message, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
     search: f => call("GET", "/api/search?" + qs(f)),
     searchOptions: () => call("GET", "/api/search/options"),
     facility: id => call("GET", `/api/catalogue/${encodeURIComponent(id)}`),

@@ -1,0 +1,26 @@
+"use strict";
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { interpretRequest } = require("../server/aiAssistant");
+const options = { equipment: [{ id: 1, name: "Projector" }], buildings: ["A"] };
+const parsed = { date: "2027-02-12", from: "14:00", to: "15:30", capacity: 30, equipment: ["1"], building: "A", purpose: "", clarification: "" };
+const mock = value => async (url, init) => {
+  assert.equal(url, "https://api.openai.com/v1/responses");
+  assert.equal(JSON.parse(init.body).store, false);
+  return { ok: true, json: async () => ({ output: [{ content: [{ type: "output_text", text: JSON.stringify(value) }] }] }) };
+};
+test("assistant extracts a request with known equipment", async () => {
+  assert.deepEqual(await interpretRequest("room for 30", options, "valid", { key: "test", fetch: mock(parsed) }), parsed);
+});
+test("assistant preserves clarification instead of searching with missing details", async () => {
+  const value = { ...parsed, date: "", clarification: "What date?" };
+  assert.equal((await interpretRequest("room", options, "clarify", { key: "test", fetch: mock(value) })).clarification, "What date?");
+});
+test("assistant rejects unrecognized equipment and malformed time", async () => {
+  await assert.rejects(interpretRequest("room", options, "invalid1", { key: "test", fetch: mock({ ...parsed, equipment: ["999"] }) }), { code: "AI_UNAVAILABLE" });
+  await assert.rejects(interpretRequest("room", options, "invalid2", { key: "test", fetch: mock({ ...parsed, to: "13:00" }) }), { code: "AI_UNAVAILABLE" });
+});
+test("assistant reports missing key and provider failure", async () => {
+  await assert.rejects(interpretRequest("room", options, "missing", { key: "" }), { code: "NOT_CONFIGURED" });
+  await assert.rejects(interpretRequest("room", options, "down", { key: "test", fetch: async () => ({ ok: false }) }), { code: "AI_UNAVAILABLE" });
+});

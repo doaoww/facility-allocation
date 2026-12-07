@@ -7,10 +7,11 @@ const express = require("express");
 const { connect, migrate } = require("./db");
 const { seedIfEmpty, seedExtrasIfMissing } = require("./seed");
 const { createService, ROLES, TYPES, STATUSES, HORIZONS, SESSION_MINUTES, MAX_FAILS, LOCK_SECONDS } = require("./service");
+const { interpretRequest } = require("./aiAssistant");
 
 const STATUS = { UNAUTH: 401, EXPIRED: 401, INVALID: 401, ACCESS_DENIED: 403, NOT_FOUND: 404, VALIDATION: 400, POLICY: 422, CAPACITY: 422,
   NO_MATCH: 422, CONFLICT: 409, HAS_BOOKINGS: 409, IN_USE: 409, RATE_LIMIT: 429, SSO_DOWN: 503, UNCONFIRMED: 403, NOT_CONFIGURED: 503,
-  PROTECTED: 403, ALREADY_RATED: 409, FEED_UNAVAILABLE: 502 };
+  AI_UNAVAILABLE: 502, PROTECTED: 403, ALREADY_RATED: 409, FEED_UNAVAILABLE: 502 };
 
 function buildApp(svc, opts) {
   const demo = !opts || opts.demo !== false;
@@ -52,6 +53,10 @@ function buildApp(svc, opts) {
   app.get("/api/search", r((req, t) => svc.search(t, req.query)));
   app.get("/api/search/options", r((req, t) => svc.filterOptions(t)));
   app.get("/api/catalogue/:id", r((req, t) => svc.facility(t, req.params.id)));
+  app.post("/api/assistant", r(async (req, t) => {
+    await svc.me(t);
+    return interpretRequest((req.body || {}).message, await svc.filterOptions(t), t, { timezone: (req.body || {}).timezone });
+  }));
   // US5
   app.get("/api/bookings", r((req, t) => svc.listBookings(t, { all: req.query.all === "1" })));
   app.post("/api/bookings", r((req, t) => svc.createBooking(t, req.body)));

@@ -29,6 +29,10 @@ npm start
 
 Open http://localhost:3000. Demo accounts (password for all: `campus2026`): `student`, `student2`, `faculty`, `faculty2`, `manager`, `admin`.
 
+## AI room assistant
+
+Set `OPENAI_API_KEY` in `.env` (and optionally `OPENAI_MODEL`, default `gpt-4.1-mini`), then restart the server. On the AI assistant page, describe the date, time, duration, group size and any equipment in your own words. The request and equipment/building catalogue are sent to OpenAI; keep personal or sensitive information out of the request. Times use the browser's time zone. Review the interpreted details and choose a room to open the existing booking form. Submitting the form creates a pending request subject to the normal availability, capacity and policy checks. The API key stays on the server. Without a key, the assistant displays a configuration message; other features work normally.
+
 ## Database
 
 The server reads `.env` (copy `.env.example`).

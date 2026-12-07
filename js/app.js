@@ -47,6 +47,7 @@ function nextSlot() { const d = new Date(); d.setDate(d.getDate() + 1); while (d
 const STAFF = ["Admin", "Facility Manager"];
 const ROUTES = {
   dashboard: { label: "Dashboard" },
+  assistant: { label: "AI assistant" },
   search: { label: "Find a room" },
   recommend: { label: "Recommendations" },
   book: { label: "Book a room" },
@@ -138,7 +139,7 @@ async function render() {
     page.innerHTML = `<div class="empty"><h1>Access Denied</h1><p class="muted">The ${def.label.toLowerCase()} page is open to ${def.roles.join(" and ")} accounts only. You are signed in as ${esc(me.role)}.</p><div><button type="button" class="primary" id="back">Back to dashboard</button></div></div>`;
     $("back").onclick = () => go("dashboard"); return;
   }
-  await ({ dashboard: pageDashboard, search: pageSearch, recommend: pageRecommend, book: pageBook, requests: pageRequests, approvals: pageApprovals, facilities: pageFacilities, occupancy: pageOccupancy, forecast: pageForecast, optimize: pageOptimize, mycal: pageMyCalendar, roomcal: pageRoomCalendar, admin: pageAdmin, notifications: pageNotifications, analytics: pageAnalytics, timetable: pageTimetable })[route](page);
+  await ({ dashboard: pageDashboard, assistant: pageAssistant, search: pageSearch, recommend: pageRecommend, book: pageBook, requests: pageRequests, approvals: pageApprovals, facilities: pageFacilities, occupancy: pageOccupancy, forecast: pageForecast, optimize: pageOptimize, mycal: pageMyCalendar, roomcal: pageRoomCalendar, admin: pageAdmin, notifications: pageNotifications, analytics: pageAnalytics, timetable: pageTimetable })[route](page);
   renderFlash();
 }
 function renderFlash() {
@@ -382,6 +383,32 @@ function groupByBlock(rooms) {
       types: Object.entries(types).map(([t, n]) => `${n} × ${t}`) };
   });
 }
+async function pageAssistant(el) {
+  const o = await getOptions(); if (!o) return;
+  el.innerHTML = `<div><h1>AI room assistant</h1><p class="muted">Describe the room you need in your own words. Times use your device's time zone. Your request is sent to the AI provider.</p></div>
+    <form class="panel" id="ai-form"><div class="field"><label for="ai-query">What do you need?</label><textarea id="ai-query" rows="4" maxlength="2000" required placeholder="Find a room for 30 people with a projector tomorrow at 14:00 for 90 minutes"></textarea></div>
+    <div class="err" id="ai-error" hidden role="alert"></div><div class="actions" style="justify-content:flex-start"><button class="primary" id="ai-submit" type="submit">Find rooms</button></div></form><div id="ai-result" class="stack" aria-live="polite"></div>`;
+  $("ai-form").onsubmit = async e => {
+    e.preventDefault();
+    const query = $("ai-query").value.trim(), err = $("ai-error"), box = $("ai-result"), button = $("ai-submit");
+    if (!query) return;
+    err.hidden = true; box.innerHTML = ""; button.disabled = true;
+    try {
+      const parsed = await call(() => Api.assistant(query), x => showErr(err, x));
+      if (!parsed) return;
+      if (parsed.clarification) { box.innerHTML = `<div class="panel"><h2>More details needed</h2><p>${esc(parsed.clarification)}</p><p class="muted small">Add the missing details to your request above and search again.</p></div>`; return; }
+      const start = toIso(parsed.date, parsed.from), end = toIso(parsed.date, parsed.to);
+      if (!start || !end || new Date(start) <= new Date()) { showErr(err, "Please request a future date and time."); return; }
+      const r = await call(() => Api.search({ capMin: parsed.capacity, equipment: parsed.equipment, building: parsed.building, start, end }), x => showErr(err, x));
+      if (!r) return;
+      box.innerHTML = `<div class="panel"><h2>Check your request</h2><p>${esc(parsed.date)} · ${esc(parsed.from)}–${esc(parsed.to)} · ${parsed.capacity} people${parsed.building ? ` · ${esc(parsed.building)}` : ""}</p><p class="muted small">${parsed.equipment.length ? `Equipment: ${esc(parsed.equipment.map(id => (o.equipment.find(x => String(x.id) === String(id)) || {}).name || id).join(", "))}` : "No equipment requested"}${parsed.purpose ? ` · ${esc(parsed.purpose)}` : ""}</p></div>` + (r.results.length ? `<h2>${plural(r.results.length, "room")} available</h2><div class="find-grid">${r.results.map(f => `<div class="panel stack"><div><b>${esc(f.name)}</b><p class="muted small">${esc(f.building)} · ${f.capacity} seats</p></div>${eqTags(f.equipment)}<div><button type="button" data-ai-book="${esc(f.id)}">Choose room</button></div></div>`).join("")}</div>` : `<div class="panel"><h2>No rooms match</h2><p>Try another time or change your requirements.</p><button type="button" id="ai-filters">Open search filters</button></div>`);
+      box.querySelectorAll("[data-ai-book]").forEach(b => b.onclick = () => { bookPrefill = { facilityId: b.dataset.aiBook, date: parsed.date, from: parsed.from, to: parsed.to, attendees: parsed.capacity, purpose: parsed.purpose }; go("book"); });
+      if ($("ai-filters")) $("ai-filters").onclick = () => { searchState = { q: "", type: "", building: parsed.building, floor: "", capMin: parsed.capacity, capMax: "", equipment: parsed.equipment, date: parsed.date, from: parsed.from, to: parsed.to }; go("search"); };
+    } catch (x) { showErr(err, "Could not process the request. Please check the date and try again."); }
+    finally { if (button.isConnected) button.disabled = false; }
+  };
+}
+
 async function pageSearch(el) {
   const o = await getOptions(); if (!o) return;
   const s = searchState;
