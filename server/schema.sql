@@ -56,6 +56,19 @@ CREATE TABLE IF NOT EXISTS facilities (
 CREATE UNIQUE INDEX IF NOT EXISTS facilities_name_uq ON facilities (lower(name));
 CREATE INDEX IF NOT EXISTS facilities_search_idx ON facilities (status, type, building, capacity);
 
+-- Real university timetable rows repeat weekly; keep them compact rather than materializing a booking per date.
+CREATE TABLE IF NOT EXISTS recurring_room_schedule (
+  schedule_key text PRIMARY KEY,
+  facility_id text NOT NULL REFERENCES facilities(id) ON DELETE CASCADE,
+  weekday int NOT NULL CHECK (weekday BETWEEN 1 AND 7),
+  start_minute int NOT NULL CHECK (start_minute BETWEEN 0 AND 1439),
+  end_minute int NOT NULL CHECK (end_minute BETWEEN 1 AND 1440 AND end_minute > start_minute),
+  start_date date NOT NULL,
+  end_date date NOT NULL CHECK (end_date >= start_date),
+  source text NOT NULL
+);
+CREATE INDEX IF NOT EXISTS recurring_room_schedule_room_idx ON recurring_room_schedule (facility_id, weekday, start_date, end_date);
+
 -- US14: structured equipment catalogue (id + name), linked many-to-many to facilities.
 CREATE TABLE IF NOT EXISTS equipment (
   id            serial PRIMARY KEY,

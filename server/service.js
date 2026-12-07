@@ -103,8 +103,14 @@ function createService(opts) {
     /* US14: AND logic. f.equipment holds distinct catalogue ids; the room must be linked to every one of them. */
     if (f.equipment && f.equipment.length)
       where.push(`(SELECT count(*) FROM facility_equipment x WHERE x.facility_id = f.id AND x.equipment_id = ANY(${add(f.equipment)}::int[])) = ${add(f.equipment.length)}`);
-    if (f.start && f.end)
-      where.push(`f.status = 'Active' AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.facility_id = f.id AND b.status IN ${ACTIVE} AND b.start_ts < ${add(f.end)} AND b.end_ts > ${add(f.start)})`);
+    if (f.start && f.end) {
+      const start = add(f.start), end = add(f.end);
+      where.push(`f.status = 'Active' AND NOT EXISTS (SELECT 1 FROM bookings b WHERE b.facility_id = f.id AND b.status IN ${ACTIVE} AND b.start_ts < ${end} AND b.end_ts > ${start})
+        AND NOT EXISTS (SELECT 1 FROM recurring_room_schedule rs CROSS JOIN LATERAL generate_series(((${start}::timestamptz AT TIME ZONE 'Asia/Tashkent')::date), ((${end}::timestamptz AT TIME ZONE 'Asia/Tashkent')::date), interval '1 day') AS days(d)
+          WHERE rs.facility_id=f.id AND rs.weekday=extract(isodow from d)::int AND d::date BETWEEN rs.start_date AND rs.end_date
+            AND d + rs.start_minute * interval '1 minute' < ${end}::timestamptz AT TIME ZONE 'Asia/Tashkent'
+            AND d + rs.end_minute * interval '1 minute' > ${start}::timestamptz AT TIME ZONE 'Asia/Tashkent')`);
+    }
     if (mode === "count") return [`SELECT count(*)::int AS n FROM facilities f WHERE ${where.join(" AND ")}`, p];
     const n = add(nowDate());
     const order = f.text ? `(f.name ILIKE ${add(likeEsc(f.text) + "%")}) DESC, f.name` : "f.name";
@@ -297,6 +303,12 @@ function createService(opts) {
       const clash = (await t.query(`SELECT id, start_ts, end_ts, status FROM bookings WHERE facility_id = $1 AND status IN ${ACTIVE} AND id <> $4
                                     AND start_ts < $3 AND end_ts > $2 ORDER BY start_ts`, [f.id, start, end, self])).rows;
       if (clash.length) fail("CONFLICT", `${f.name} is already booked during that time.`, asConflicts(clash));
+      const recurringClash = (await t.query(`SELECT rs.schedule_key AS id FROM recurring_room_schedule rs
+        CROSS JOIN LATERAL generate_series((($2::timestamptz AT TIME ZONE 'Asia/Tashkent')::date), (($3::timestamptz AT TIME ZONE 'Asia/Tashkent')::date), interval '1 day') AS days(d)
+        WHERE rs.facility_id=$1 AND rs.weekday=extract(isodow from d)::int AND d::date BETWEEN rs.start_date AND rs.end_date
+          AND d + rs.start_minute * interval '1 minute' < $3::timestamptz AT TIME ZONE 'Asia/Tashkent'
+          AND d + rs.end_minute * interval '1 minute' > $2::timestamptz AT TIME ZONE 'Asia/Tashkent' LIMIT 1`, [f.id, start, end])).rows[0];
+      if (recurringClash) fail("CONFLICT", `${f.name} is reserved by the university timetable during that time.`);
       /* The same person cannot be in two rooms at once. */
       const mine = (await t.query(`SELECT id, facility_name, start_ts, end_ts, status FROM bookings WHERE username = $1 AND status IN ${ACTIVE} AND id <> $4
                                    AND start_ts < $3 AND end_ts > $2 ORDER BY start_ts`, [owner.username, start, end, self])).rows;
@@ -404,6 +416,17 @@ function createService(opts) {
     const sel = "SELECT id, facility_id, start_ts, end_ts, attendees, purpose FROM bookings WHERE status = 'Approved' AND facility_id = ANY($1::text[])";
     const bookings = (await q(`${sel} AND start_ts < $3 AND end_ts > $2`, [ids, lo, hi])).map(toBk);
     const current = (await q(`${sel} AND start_ts <= $2 AND end_ts > $2`, [ids, nowDate()])).map(toBk);
+    if (ids.length) {
+      const recurring = await q(`SELECT rs.schedule_key AS id,rs.facility_id,
+        ((d::date + rs.start_minute * interval '1 minute') AT TIME ZONE 'Asia/Tashkent') AS start_ts,
+        ((d::date + rs.end_minute * interval '1 minute') AT TIME ZONE 'Asia/Tashkent') AS end_ts,
+        1 AS attendees,'University timetable' AS purpose
+        FROM recurring_room_schedule rs CROSS JOIN LATERAL generate_series(GREATEST(rs.start_date,$2::date),LEAST(rs.end_date,$3::date),interval '1 day') AS days(d)
+        WHERE rs.facility_id=ANY($1::text[]) AND rs.weekday=extract(isodow from d)::int AND rs.start_date <= $3::date AND rs.end_date >= $2::date`, [ids, lo, hi]);
+      const expanded = recurring.map(toBk);
+      bookings.push(...expanded);
+      const nowMs=now(); current.push(...expanded.filter(b=>b.start<=nowMs && b.end>nowMs));
+    }
     const maintenance = (await q(`SELECT facility_id, start_ts, end_ts FROM maintenance_periods WHERE facility_id = ANY($1::text[])
                                   AND start_ts < GREATEST($3::timestamptz, $4::timestamptz) AND (end_ts IS NULL OR end_ts > LEAST($2::timestamptz, $4::timestamptz))`, [ids, lo, hi, nowDate()]))
       .map(m => ({ facilityId: m.facility_id, start: new Date(m.start_ts).getTime(), end: m.end_ts ? new Date(m.end_ts).getTime() : null }));
@@ -1152,6 +1175,18 @@ function createService(opts) {
       if (!f) fail("NOT_FOUND", "Facility not found.");
       const rows = await q(`${BOOKING_SELECT} WHERE b.facility_id = $1 AND b.start_ts < $3 AND b.end_ts > $2
                             AND (b.status = 'Approved' OR (b.status = 'Pending' AND ($4 OR b.username = $5))) ORDER BY b.start_ts`, [f.id, from, to, staff, s.username]);
+      const recurring = await q(`SELECT rs.schedule_key || ':' || to_char(d,'YYYYMMDD') AS id, rs.facility_id, f.name AS facility_name, f.building,
+        'timetable' AS username, 'Timetable import' AS user_name,
+        ((d::date + rs.start_minute * interval '1 minute') AT TIME ZONE 'Asia/Tashkent') AS start_ts,
+        ((d::date + rs.end_minute * interval '1 minute') AT TIME ZONE 'Asia/Tashkent') AS end_ts,
+        rs.schedule_key AS purpose, 1 AS attendees, 'Approved' AS status, 'timetable' AS source
+        FROM recurring_room_schedule rs JOIN facilities f ON f.id=rs.facility_id
+        CROSS JOIN LATERAL generate_series((($2::timestamptz AT TIME ZONE 'Asia/Tashkent')::date), (($3::timestamptz AT TIME ZONE 'Asia/Tashkent')::date), interval '1 day') AS days(d)
+        WHERE rs.facility_id=$1 AND rs.weekday=extract(isodow from d)::int AND d::date BETWEEN rs.start_date AND rs.end_date
+          AND ((d::date + rs.start_minute * interval '1 minute') AT TIME ZONE 'Asia/Tashkent') < $3
+          AND ((d::date + rs.end_minute * interval '1 minute') AT TIME ZONE 'Asia/Tashkent') > $2`, [f.id, from, to]);
+      rows.push(...recurring);
+      rows.sort((a,b)=>new Date(a.start_ts)-new Date(b.start_ts));
       return { facility: { id: f.id, name: f.name, type: f.type, building: f.building, floor: f.floor, capacity: f.capacity, status: f.status, equipment: f.equipment },
         events: rows.map(b => toEvent(b, s, staff)) };
     },

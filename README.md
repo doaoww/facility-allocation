@@ -35,6 +35,7 @@ The server reads `.env` (copy `.env.example`).
 
 - **`DATABASE_URL` empty**: an embedded PostgreSQL engine (PGlite) stores the data in `data/pg`. Nothing to install.
 - **Supabase**: in your Supabase project click **Connect**, copy the **Session pooler** connection string, put your database password in it, and set it as `DATABASE_URL` in `.env`. Restart `npm start`. The server creates the tables and loads the demo data into an empty database on first start.
+- **Real room schedule**: `npm run import:real-schedule` imports `data/imports/classrooms_updated.csv` and `data/imports/occupied_rooms.csv` into the configured database. The weekly occupancy rows repeat through June 30, 2027; they appear in availability search, room calendars and occupancy reports without being expanded into thousands of booking rows. The import is safe to rerun.
 - Any other PostgreSQL server works the same way: `DATABASE_URL=postgresql://user:password@host:port/dbname`.
 
 The schema is in `server/schema.sql` (you can also paste it into the Supabase SQL editor). Tables: `roles` (booking policy per role), `users` (one role column, **no password column**), `sessions` (hashed tokens), `login_locks`, `login_log`, `facilities`, `equipment`, `facility_equipment`, `bookings`, `audit_log`, `academic_calendar`, `enrollment`, `maintenance_periods`, `optimization_runs`, `optimization_changes`, `notifications`, `notification_prefs`.
