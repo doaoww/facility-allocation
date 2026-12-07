@@ -1,0 +1,21 @@
+{
+  "name": "facility-allocation",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Campus Facility Allocation System, user stories 1-18 (Node + PostgreSQL)",
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js",
+    "dev": "node --watch-path=server --watch-path=.env server/server.js",
+    "test": "node --test tests/qa.test.js tests/occupancy.test.js tests/forecast.test.js tests/optimization.test.js tests/calendar.test.js tests/equipment.test.js tests/notifications.test.js tests/dashboard.test.js tests/registration.test.js tests/timetable.test.js tests/cancel-modify.test.js tests/feedback.test.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.5.8",
+    "express": "^5.2.1",
+    "nodemailer": "^10.6.0",
+    "pg": "^8.23.1"
+  }
+}
