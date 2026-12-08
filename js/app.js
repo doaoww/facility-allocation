@@ -400,9 +400,9 @@ document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("ai-pop
 
 async function pageAssistant(el) {
   const o = await getOptions(); if (!o) return;
-  el.innerHTML = `<div class="ai-welcome"><span class="ai-welcome-icon" aria-hidden="true">⌂</span><div><strong>Hi! Looking for a room?</strong><p>Tell me when, how many people and what equipment you need.</p></div></div>
-    <form class="ai-form" id="ai-form"><div class="field"><label for="ai-query" class="sr-only">Describe the room you need</label><textarea id="ai-query" rows="3" maxlength="2000" required placeholder="A room for 30 people with a projector tomorrow at 14:00 for 90 minutes"></textarea></div>
-    <p class="ai-privacy">Times use your device’s time zone. Your request is sent to the AI provider.</p><div class="err" id="ai-error" hidden role="alert"></div><button class="primary ai-send" id="ai-submit" type="submit">Find rooms <span aria-hidden="true">↗</span></button></form><div id="ai-result" class="stack ai-results" aria-live="polite"></div>`;
+  el.innerHTML = `<div class="ai-welcome"><span class="ai-welcome-icon" aria-hidden="true">⌂</span><div><strong>Hi! How can I help?</strong><p>Ask a question or tell me when, how many people and what equipment you need.</p></div></div>
+    <form class="ai-form" id="ai-form"><div class="field"><label for="ai-query" class="sr-only">Ask a question or describe the room you need</label><textarea id="ai-query" rows="3" maxlength="2000" required placeholder="Ask me something, or describe the room you need"></textarea></div>
+    <p class="ai-privacy">Times use your device’s time zone. Your request is sent to the AI provider.</p><div class="err" id="ai-error" hidden role="alert"></div><button class="primary ai-send" id="ai-submit" type="submit">Send <span aria-hidden="true">↗</span></button></form><div id="ai-result" class="stack ai-results" aria-live="polite"></div>`;
   $("ai-form").onsubmit = async e => {
     e.preventDefault();
     const query = $("ai-query").value.trim(), err = $("ai-error"), box = $("ai-result"), button = $("ai-submit");
@@ -411,6 +411,7 @@ async function pageAssistant(el) {
     try {
       const parsed = await call(() => Api.assistant(query), x => showErr(err, x));
       if (!parsed) return;
+      if (parsed.intent === "general") { box.innerHTML = `<div class="panel"><p>${esc(parsed.answer)}</p></div>`; return; }
       if (parsed.clarification) { box.innerHTML = `<div class="panel"><h2>More details needed</h2><p>${esc(parsed.clarification)}</p><p class="muted small">Add the missing details to your request above and search again.</p></div>`; return; }
       const start = toIso(parsed.date, parsed.from), end = toIso(parsed.date, parsed.to);
       if (!start || !end || new Date(start) <= new Date()) { showErr(err, "Please request a future date and time."); return; }
