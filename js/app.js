@@ -1,4 +1,4 @@
-/* Front end for User Stories 1–18. All data comes from the REST API (js/api.js → server/). */
+/* Front end for User Stories 1–20. All data comes from the REST API (js/api.js → server/). */
 "use strict";
 const $ = id => document.getElementById(id);
 
@@ -30,7 +30,10 @@ const chips = (prefix, all, sel) => { const on = (sel || []).map(String); return
   const [val, label] = e && typeof e === "object" ? [e.id, e.name] : [e, e];
   return `<label class="chip"><input type="checkbox" id="${prefix}${i}" value="${esc(val)}"${on.includes(String(val)) ? " checked" : ""}><span>${esc(label)}</span></label>`;
 }).join("") || '<span class="muted small">The equipment catalogue is empty.</span>'; };
-const eqTags = list => list.length ? `<div class="tags">${list.map(e => `<span class="tag">${esc(e)}</span>`).join("")}</div>` : '<span class="muted small">No equipment listed</span>';
+/* asList: a real list named "Equipment" for screen readers (US20); the plain form is for use inside buttons. */
+const eqTags = (list, asList) => !list.length ? '<span class="muted small">No equipment listed</span>'
+  : asList ? `<ul class="tags" aria-label="Equipment">${list.map(e => `<li class="tag">${esc(e)}</li>`).join("")}</ul>`
+  : `<div class="tags">${list.map(e => `<span class="tag">${esc(e)}</span>`).join("")}</div>`;
 const readChips = box => [...box.querySelectorAll("input:checked")].map(i => i.value);
 const pad = n => String(n).padStart(2, "0");
 const dateVal = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -44,7 +47,7 @@ const fmtMinutes = m => m % 60 === 0 ? `${m / 60} hour${m === 60 ? "" : "s"}` : 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : (many || one + "s")}`;
 function nextSlot() { const d = new Date(); d.setDate(d.getDate() + 1); while (d.getDay() === 0 || d.getDay() === 6) d.setDate(d.getDate() + 1); return { date: dateVal(d), from: "10:00", to: "11:00" }; }
 
-const STAFF = ["Admin", "Facility Manager"];
+const STAFF = ["Admin", "Facility Manager"], APP_NAME = "Campus Facility Allocation";
 const ROUTES = {
   dashboard: { label: "Dashboard" },
   search: { label: "Find a room" },
@@ -77,7 +80,17 @@ function setMenu(open) {
   if (open) nav.style.setProperty("--nav-top", Math.round(app.querySelector(".bar").getBoundingClientRect().bottom) + "px");
 }
 document.addEventListener("keydown", e => { if (e.key === "Escape" && $("app").classList.contains("nav-open")) { setMenu(false); $("menuBtn").focus(); } });
-function go(r) { setMenu(false); pagerAt.clear(); optFlush(); route = r; try { history.replaceState(null, "", location.pathname + "#" + r); } catch (e) {} render(); window.scrollTo(0, 0); }
+/* US20: after a page change the keyboard focus moves to the new page (so Tab continues from its top, not from the menu)
+   and the page name is announced to screen readers. */
+function announce(text) { const a = $("announce"); if (!a) return; a.textContent = ""; setTimeout(() => { a.textContent = text; }, 50); }
+function go(r) {
+  setMenu(false); pagerAt.clear(); optFlush(); route = r; try { history.replaceState(null, "", location.pathname + "#" + r); } catch (e) {}
+  window.scrollTo(0, 0);
+  return render().then(() => { const p = $("page"); if (!p || !me) return; p.focus({ preventScroll: true }); announce(`${pageName(route)} page`); });
+}
+const pageName = k => k === "requests" && me && STAFF.includes(me.role) ? "Requests" : ROUTES[k].label;
+/* the skip link (index.html): moves the focus to the main content without touching the URL fragment, which is the route */
+document.addEventListener("click", e => { if (!e.target.closest(".skip")) return; e.preventDefault(); const p = $("page"); if (p) { p.focus({ preventScroll: true }); p.scrollIntoView({ block: "start" }); } });
 function toLogin(msg) { setMenu(false); $("app").classList.remove("shell"); me = null; closeAssistant(); $("ai-widget").hidden = true; $("ai-body").innerHTML = ""; closeDlg(); loginMsg = msg || null; render(); }
 /* Every API call from a page goes through here: session expiry → login page; other errors → onError (or rethrow). */
 async function call(fn, onError) {
@@ -101,19 +114,20 @@ async function render() {
     $("retry").onclick = () => render();
     return;
   }
-  if (!Api.hasToken()) { $("ai-widget").hidden = true; renderLogin(app); return; }
+  if (!Api.hasToken()) { $("ai-widget").hidden = true; document.title = `Log in · ${APP_NAME}`; renderLogin(app); return; }
   me = await call(() => Api.me());
   if (!me) return;
   $("ai-widget").hidden = false;
   if (!ROUTES[route]) route = "dashboard";
   const def = ROUTES[route], staff = STAFF.includes(me.role);
+  document.title = `${pageName(route)} · ${APP_NAME}`;
   const nav = Object.keys(ROUTES).filter(k => !ROUTES[k].hidden && (!ROUTES[k].roles || ROUTES[k].roles.includes(me.role)));
   const label = k => k === "requests" && staff ? "Requests" : ROUTES[k].label;
   const oldNav = app.querySelector("nav.tabs"), navScroll = oldNav ? oldNav.scrollTop : 0;
   app.classList.add("shell");
-  app.innerHTML = `<div class="bar"><div class="bar-l"><button type="button" class="menu-btn" id="menuBtn" aria-label="Menu" aria-controls="mainNav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  app.innerHTML = `<header class="bar"><div class="bar-l"><button type="button" class="menu-btn" id="menuBtn" aria-label="Menu" aria-controls="mainNav" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
       <div class="brand"><i><b></b><b></b><b></b><b></b></i><span>Campus Facility Allocation</span></div></div>
-      <div class="me"><span class="who"><b>${esc(me.name)}</b> <span class="pill role">${esc(me.role)}</span></span>${bellBtn(me.unread)}${themeBtn()}<button id="logout" type="button">Logout</button></div></div>
+      <div class="me"><span class="who"><b>${esc(me.name)}</b> <span class="pill role">${esc(me.role)}</span></span>${bellBtn(me.unread)}${themeBtn()}<button id="logout" type="button">Logout</button></div></header>
     <nav class="tabs" id="mainNav" aria-label="Main">${nav.map(k => `<a href="#${k}" data-go="${k}"${k === route ? ' aria-current="page"' : ""}>${label(k)}</a>`).join("")}</nav>
     <main id="page" class="stack" tabindex="-1"></main>
     ${meta.demo ? `<details class="demo" id="demoTools"><summary>Demo tools</summary><div class="demo-btns">
@@ -177,14 +191,14 @@ new MutationObserver(paginate).observe(document.getElementById("app"), { childLi
 /* ===== US1: Login page ===== */
 function renderLogin(app) {
   const demo = meta.demo, reg = !!meta.registration;
-  app.innerHTML = `<div class="bar"><div class="brand"><i><b></b><b></b><b></b><b></b></i>Campus Facility Allocation</div><div class="me">${themeBtn()}</div></div>
-    <section class="hero"><div><span class="eyebrow">University facilities</span><h1 class="display">The right room, booked in a minute.</h1>
+  app.innerHTML = `<header class="bar"><div class="brand"><i><b></b><b></b><b></b><b></b></i>Campus Facility Allocation</div><div class="me">${themeBtn()}</div></header>
+    <main id="page" class="login-main" tabindex="-1"><section class="hero"><div><span class="eyebrow">University facilities</span><h1 class="display">The right room, booked in a minute.</h1>
       <p class="lead">Search classrooms, labs and meeting rooms, get recommendations that fit your group, and send a booking request.</p></div>
       <div class="clay" aria-hidden="true"><i class="sun"></i><i class="hill h1"></i><i class="hill h2"></i><i class="bld"><b></b><b></b><b></b><b></b></i><i class="tower"></i><i class="door"></i><i class="tree"></i></div></section>
     <div class="login">
     ${authMode === "register" && reg ? `<form class="panel" id="regForm" novalidate>
       <div class="brand"><i><b></b><b></b><b></b><b></b></i>Campus Facility Allocation</div>
-      <div><h1>Create an account</h1><p class="muted small">We send a confirmation link to your e-mail address. New accounts start with the Student role.</p></div>
+      <div><h2 class="h1">Create an account</h2><p class="muted small">We send a confirmation link to your e-mail address. New accounts start with the Student role.</p></div>
       <div class="field"><label for="regName">Full name</label><input type="text" id="regName" autocomplete="name" maxlength="80"></div>
       <div class="field"><label for="regEmail">E-mail</label><input type="email" id="regEmail" autocapitalize="none" spellcheck="false" autocomplete="email" maxlength="254"></div>
       <div class="field"><label for="regPass">Password</label><input type="password" id="regPass" autocomplete="new-password" maxlength="72"><span class="muted small">At least 8 characters.</span></div>
@@ -194,7 +208,7 @@ function renderLogin(app) {
       <p class="muted small">Already have an account? <button type="button" class="link small" id="toLogin">Log in</button></p>
     </form>` : `<form class="panel" id="loginForm" novalidate autocomplete="off">
       <div class="brand"><i><b></b><b></b><b></b><b></b></i>Campus Facility Allocation</div>
-      <div><h1>Log in</h1><p class="muted small">${reg ? "Use your university account, or the e-mail address you registered with." : "Use your university account."}</p></div>
+      <div><h2 class="h1">Log in</h2><p class="muted small">${reg ? "Use your university account, or the e-mail address you registered with." : "Use your university account."}</p></div>
       ${loginMsg ? `<div class="${loginMsg.kind}" role="status">${esc(loginMsg.text)}${loginMsg.resend ? ` <button type="button" class="link small" id="resend" data-email="${esc(loginMsg.resend)}">Send the e-mail again</button>` : ""}</div>` : ""}
       <div class="field"><label for="username">${reg ? "Username or e-mail" : "Username"}</label><input type="text" id="username" autocapitalize="none" spellcheck="false" autocomplete="username" value="${esc(loginPrefill)}"></div>
       <div class="field"><label for="password">Password</label><input type="password" id="password" autocomplete="current-password"></div>
@@ -210,7 +224,7 @@ function renderLogin(app) {
         <label class="check"><input type="checkbox" id="ssoDown"${demo.ssoDown ? " checked" : ""}> Simulate SSO server outage</label>
         <p class="muted small">${meta.maxFails} wrong passwords in a row lock a username for ${meta.lockSeconds} seconds. Sessions end after ${meta.sessionMinutes} minutes without activity.</p>
         <div><button type="button" class="sm" id="reset">Reset demo data</button></div></div>
-    </div>` : ""}</div>`;
+    </div>` : ""}</div></main>`;
   loginMsg = null; loginPrefill = "";
   const setMode = m => { authMode = m; render(); };
   if (demo) {
@@ -234,7 +248,7 @@ function renderLogin(app) {
   bindDemoTools(demo);
   $("loginForm").onsubmit = async e => {
     e.preventDefault(); btn.disabled = true;
-    try { route = (await Api.login(u.value, p.value)).redirect; meta = null; options = null; render(); }
+    try { route = (await Api.login(u.value, p.value)).redirect; if (sharedRoute) { route = sharedRoute; sharedRoute = null; } meta = null; options = null; render(); }
     catch (x) {
       if (x.code === "UNCONFIRMED") { loginMsg = { kind: "note", text: x.message, resend: x.extra.email }; loginPrefill = u.value; render(); return; }
       showErr($("loginErr"), x); p.value = ""; sync(); p.focus();
@@ -530,13 +544,15 @@ async function pageRecommend(el) {
       <fieldset class="field"><legend class="lbl">Needed equipment</legend><div class="chips" id="r-eq">${chips("r-eq", o.equipment, s.equipment)}</div></fieldset>
       <div class="err" id="r-err" hidden role="alert"></div>
       <div class="actions" style="justify-content:flex-start"><button class="primary" type="submit">Recommend rooms</button></div>
-    </form><div id="r-res" class="stack" aria-live="polite"></div>`;
+    </form><p class="sr-only" role="status" id="r-status"></p><div id="r-res" class="stack"></div>`;
   const read = () => Object.assign(recState, { capacity: $("r-cap").value, date: $("r-date").value, from: $("r-from").value, to: $("r-to").value, building: $("r-building").value, purpose: $("r-purpose").value, equipment: readChips($("r-eq")) });
   const run = async () => {
     const st = read(); $("r-err").hidden = true;
     const r = await call(() => Api.recommend({ capacity: st.capacity, equipment: st.equipment, building: st.building, purpose: st.purpose, start: toIso(st.date, st.from), end: toIso(st.date, st.to) }), e => showErr($("r-err"), e));
     if (!r) return;
     const box = $("r-res");
+    /* US20: a screen reader hears a one-line summary; the list itself is read in order when the user moves into it */
+    $("r-status").textContent = r.results.length ? `${plural(r.results.length, "room")} recommended, best match first. The best match is ${r.results[0].name}, ${r.results[0].score} percent.` : r.message;
     if (!r.results.length) {
       box.innerHTML = `<div class="empty"><h3>${esc(r.message)}</h3>${r.suggestions.length ? `<p class="muted small">You could:</p><div class="chips">${r.suggestions.map((x, i) => `<button type="button" class="sm" data-sug="${i}">${esc(x.label)} (${plural(x.count, "room")})</button>`).join("")}</div>` : "<p class=\"muted small\">Try another day, a smaller group or fewer equipment needs.</p>"}</div>`;
       box.querySelectorAll("[data-sug]").forEach(b => b.onclick = () => {
@@ -549,12 +565,12 @@ async function pageRecommend(el) {
       return;
     }
     box.innerHTML = `<div class="between"><h2>${plural(r.results.length, "room")} free ${esc(fmtRange(toIso(st.date, st.from), toIso(st.date, st.to)))}</h2><span class="muted small">${r.ms} ms</span></div>
-      <ol class="recs">${r.results.map((f, i) => `<li class="panel rec">
-        <div class="between"><div><span class="rank">#${i + 1}</span> <b class="code">${esc(f.name)}</b><div class="muted small">${esc(f.type)} · ${esc(f.building)} · floor ${f.floor} · ${f.capacity} seats</div></div>
-          <div class="score" aria-label="Match ${f.score} percent"><b>${f.score}%</b><span class="meter"><span style="width:${f.score}%"></span></span></div></div>
-        <ul class="reasons small">${f.reasons.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
-        ${eqTags(f.equipment)}
-        <div><button type="button" class="${i === 0 ? "primary" : ""}" data-book="${esc(f.id)}">Book this room</button></div></li>`).join("")}</ol>
+      <ol class="recs" aria-label="Recommended rooms, best match first">${r.results.map((f, i) => `<li class="panel rec">
+        <div class="between"><div><h3 class="rec-name"><span class="rank"><span class="sr-only">Rank </span>#${i + 1}</span> <span class="code">${esc(f.name)}</span></h3><div class="muted small">${esc(f.type)} · ${esc(f.building)} · floor ${f.floor} · ${f.capacity} seats</div></div>
+          <div class="score"><b><span class="sr-only">Match score </span>${f.score}%</b><span class="meter" aria-hidden="true"><span style="width:${f.score}%"></span></span></div></div>
+        <ul class="reasons small" aria-label="Why this room">${f.reasons.map(x => `<li>${esc(x)}</li>`).join("")}</ul>
+        ${eqTags(f.equipment, true)}
+        <div><button type="button" class="${i === 0 ? "primary" : ""}" data-book="${esc(f.id)}" aria-label="Book this room: ${esc(f.name)}">Book this room</button></div></li>`).join("")}</ol>
       ${r.recommendationId ? `<form class="panel cream rate-box" id="gForm" novalidate><div><h3>Were these recommendations useful?</h3><p class="muted small">Rate this list once (1–5 stars, comment optional). It helps us improve the recommendations; only facility managers and admins see individual ratings.</p></div>
         ${rateFields("g")}<div class="actions" style="justify-content:flex-start"><button class="sm primary" type="submit">Submit rating</button></div></form>` : ""}`;
     if (r.recommendationId) bindRate("g", { recommendationId: r.recommendationId }, (fb, existed) => {
@@ -1315,7 +1331,7 @@ async function pageOccupancy(el) {
       <div class="field f-date"><label for="o-to">To</label><input type="date" id="o-to" value="${esc(r.to)}"></div>
       <button class="primary" type="submit">Show</button>
       <div class="occ-presets" role="group" aria-label="Quick ranges"><button type="button" class="sm" data-days="6">Last 7 days</button><button type="button" class="sm" data-days="29">Last 30 days</button></div>
-      <button type="button" id="o-csv" class="occ-csv">Export CSV</button>
+      <div class="occ-csv" role="group" aria-label="Export and share this report"><button type="button" id="o-csv">Export CSV</button><button type="button" id="o-pdf">Export PDF</button><button type="button" id="o-link">Copy link</button></div>
     </form>
     <div class="occ-kpis">
       ${kpi("k-main", pctTxt(O.utilization), "Utilisation", range + (hi ? `<br>Highest: ${esc(hi.name)} ${pctTxt(hi.utilization)} · lowest: ${esc(lo.name)} ${pctTxt(lo.utilization)}` : ""))}
@@ -1370,11 +1386,11 @@ async function pageOccupancy(el) {
     occState = { building: $("o-bld").value, type: $("o-type").value, from: $("o-from").value, to: $("o-to").value };
     render();
   };
-  $("o-csv").onclick = async () => {
-    const q = { ...occQuery(), building: $("o-bld").value, type: $("o-type").value, from: $("o-from").value, to: $("o-to").value };
-    const name = await call(() => Api.occupancyCsv(q), x => { flash = { kind: "err", text: x.message }; renderFlash(); });
-    if (name) { flash = { text: `Downloaded ${name}.` }; renderFlash(); }
-  };
+  /* US19: the files and the link use the filters as they are in the form */
+  const filters = () => ({ building: $("o-bld").value, type: $("o-type").value, from: $("o-from").value, to: $("o-to").value });
+  $("o-csv").onclick = e => exportReport(e.currentTarget, "occupancy", "csv", filters());
+  $("o-pdf").onclick = e => exportReport(e.currentTarget, "occupancy", "pdf", filters());
+  $("o-link").onclick = () => copyReportLink("occupancy", filters(), STAFF_ONLY);
   /* Live view: poll while this page is open, so a booking approved elsewhere shows up without a reload. */
   occTimer = setInterval(async () => {
     if (route !== "occupancy" || !document.body.contains(el) || !$("o-live")) { clearInterval(occTimer); return; }
@@ -1427,6 +1443,7 @@ async function pageAnalytics(el) {
     <div class="an-head"><h1>Analytics</h1>
       <div class="an-period"><div class="seg" role="group" aria-label="Period">${AN_PRESETS.map(([k, l]) => `<button type="button" class="sm" data-preset="${k}" aria-pressed="${anState.preset === k}">${l}</button>`).join("")}</div>
         <span class="muted small">${esc(fmtSpan(r.from, r.to))} · ${r.openDays} opening ${r.openDays === 1 ? "day" : "days"}</span></div>
+      <div class="an-export" role="group" aria-label="Export and share this report"><button type="button" class="sm" id="an-csv">Export CSV</button><button type="button" class="sm" id="an-pdf">Export PDF</button><button type="button" class="sm" id="an-link">Copy link</button></div>
       <span class="fc-demo" id="fc-demo"></span></div>
     <form id="anForm" class="filters an-custom" novalidate${custom ? "" : " hidden"}>
       <div class="field"><label for="an-from">From</label><input type="date" id="an-from" value="${esc(r.from)}"></div>
@@ -1497,6 +1514,10 @@ async function pageAnalytics(el) {
   };
   const setTab = (k, focus) => { if (k !== anTab()) { try { history.pushState(null, "", location.pathname + (k === "overview" ? "" : "?tab=" + k) + "#analytics"); } catch (e) {} } drawTab(focus); window.scrollTo(0, 0); };
   drawTab(false);
+  /* US19: the files hold the figures of the period on screen */
+  $("an-csv").onclick = e => exportReport(e.currentTarget, "analytics", "csv", { from: r.from, to: r.to });
+  $("an-pdf").onclick = e => exportReport(e.currentTarget, "analytics", "pdf", { from: r.from, to: r.to });
+  $("an-link").onclick = () => copyReportLink("analytics", { from: r.from, to: r.to }, STAFF_ONLY);
   el.querySelectorAll("[data-preset]").forEach(b => b.onclick = () => {
     anState.preset = b.dataset.preset;
     if (anState.preset === "custom") { anState.from = r.from; anState.to = r.to; }
@@ -1654,9 +1675,9 @@ let myCalState = { view: narrow() ? "day" : "week", date: null }, roomCalState =
 const calLegend = (withOwn) => `<div class="legend cal-legend" aria-label="Legend"><span><i class="lg approved"></i>Confirmed</span><span><i class="lg pending"></i>Pending</span>${withOwn ? `<span><i class="lg own"></i>Your booking</span><span><i class="lg other"></i>Other users</span>` : ""}</div>`;
 /* Toolbar + grid shared by both pages. load() returns the events for the current range; st keeps view and date. */
 function calendarBox(el, st, load) {
-  el.innerHTML = `<div class="cal-bar"><div class="cal-nav"><button type="button" class="sm" id="c-prev" aria-label="Previous">‹</button><button type="button" class="sm" id="c-today">Today</button><button type="button" class="sm" id="c-next" aria-label="Next">›</button><h2 id="c-title"></h2></div>
+  el.innerHTML = `<div class="cal-bar"><div class="cal-nav"><button type="button" class="sm" id="c-prev" aria-label="Previous">‹</button><button type="button" class="sm" id="c-today">Today</button><button type="button" class="sm" id="c-next" aria-label="Next">›</button><h2 id="c-title" aria-live="polite"></h2></div>
       <div class="seg" role="group" aria-label="View">${["day", "week", "month"].map(v => `<button type="button" data-view="${v}" aria-pressed="${st.view === v}">${v[0].toUpperCase() + v.slice(1)}</button>`).join("")}</div></div>
-    <div class="err" id="c-err" hidden role="alert"></div><div id="c-grid" class="cal-wrap" aria-live="polite"></div>`;
+    <div class="err" id="c-err" hidden role="alert"></div><div id="c-grid" class="cal-wrap"></div>`;
   let seq = 0;
   const draw = async () => {
     const my = ++seq, { start, end } = Cal.range(st.view, st.date);
@@ -1676,8 +1697,10 @@ function calendarBox(el, st, load) {
 }
 async function pageMyCalendar(el) {
   const st = myCalState; if (!st.date) st.date = new Date();
-  el.innerHTML = `<div class="between"><div><span class="eyebrow">User story 12</span><h1>My calendar</h1><p class="muted">Your own pending and confirmed bookings. Click a booking for its details.</p></div>${calLegend(false)}</div>
+  el.innerHTML = `<div class="between"><div><span class="eyebrow">User story 12</span><h1>My calendar</h1><p class="muted">Your own pending and confirmed bookings. Click a booking for its details.</p></div>
+      <div class="cal-tools">${calLegend(false)}<button type="button" id="mc-export" aria-haspopup="dialog">Export PDF</button></div></div>
     <div class="panel" id="c-box"></div>`;
+  $("mc-export").onclick = () => exportScheduleDlg(st);
   const draw = calendarBox($("c-box"), st, (from, to) => call(() => Api.myCalendar(from, to), e => showErr($("c-err"), e)).then(list => list && list.map(ev => ({ ...ev, showRoom: true, title: `${ev.facilityName} · ${ev.purpose}` }))));
   await draw();
 }
@@ -1741,6 +1764,65 @@ async function pageRoomCalendar(el) {
   small.addEventListener("change", onMq); short.addEventListener("change", onMq);
   await draw();
 }
+/* ===== US19: Export & share =====
+   The files come from /api/export/… with the session token, so an export is allowed exactly where the page is. */
+const exportQuery = q => ({ ...q, tz: new Date().getTimezoneOffset() });
+/* A report button (analytics, occupancy): download the file and say so; the message is also read by screen readers. */
+async function exportReport(btn, kind, format, query) {
+  btn.disabled = true; btn.setAttribute("aria-busy", "true");
+  const f = await call(() => Api.exportFile(kind, format, exportQuery(query)), x => { flash = { kind: "err", text: x.message }; renderFlash(); });
+  if (btn.isConnected) { btn.disabled = false; btn.removeAttribute("aria-busy"); btn.focus(); }
+  if (!f) return;
+  Api.saveFile(f); flash = { text: `Downloaded ${f.name}.` }; renderFlash();
+}
+/* A link to the live page for the same filters. It carries no data and no token: whoever opens it signs in and passes
+   the same role check as everyone else. */
+async function copyReportLink(page, query, who) {
+  const qs = Object.entries(query).filter(([, v]) => v).map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
+  const url = `${location.origin}${location.pathname}?${qs}#${page}`, note = `It opens this report for the same period. ${who}`;
+  try { await navigator.clipboard.writeText(url); flash = { text: `Link copied. ${note}` }; renderFlash(); }
+  catch (e) {
+    openDlg(`<div><span class="eyebrow">Share</span><h2>Link to this report</h2></div><p class="muted">${esc(note)}</p>
+      <div class="field"><label for="sh-url">Link</label><input type="text" id="sh-url" readonly value="${esc(url)}"></div>
+      <div class="actions"><button type="button" class="primary" id="sh-close">Close</button></div>`);
+    $("sh-url").focus(); $("sh-url").select(); $("sh-close").onclick = closeDlg;
+  }
+}
+const STAFF_ONLY = "Only Admin and Facility Manager accounts can open it; anyone else sees Access Denied.";
+/* Personal schedule: choose the period (the one on screen by default), then download a PDF or CSV, or share the PDF. */
+function exportScheduleDlg(st) {
+  const d = st.date || new Date(), r = Cal.range(st.view, d);
+  const from = st.view === "month" ? new Date(d.getFullYear(), d.getMonth(), 1) : r.start;
+  const to = st.view === "month" ? new Date(d.getFullYear(), d.getMonth() + 1, 0) : new Date(r.end.getFullYear(), r.end.getMonth(), r.end.getDate() - 1);
+  openDlg(`<form id="eForm" novalidate><div><span class="eyebrow">User story 19</span><h2>Export my schedule</h2></div>
+    <p class="muted">Your pending and confirmed bookings in the period you choose. The PDF carries the university logo and the time it was generated; the CSV opens in any spreadsheet.</p>
+    <div class="row2"><div class="field"><label for="e-from">From</label><input type="date" id="e-from" value="${dateVal(from)}" required></div>
+      <div class="field"><label for="e-to">To</label><input type="date" id="e-to" value="${dateVal(to)}" required></div></div>
+    <div class="err" id="e-err" hidden role="alert"></div>
+    <div class="actions"><button type="button" id="e-close">Close</button><button type="button" id="e-share">Share PDF</button><button type="button" id="e-csv">Download CSV</button><button class="primary" type="submit" id="e-pdf">Download PDF</button></div></form>`);
+  const done = msg => { closeDlg(); flash = msg; renderFlash(); };
+  const run = async (format, share) => {
+    const err = $("e-err"), a = $("e-from").value, z = $("e-to").value; err.hidden = true;
+    if (!a || !z) { showErr(err, "Choose both a start and an end date."); $(a ? "e-to" : "e-from").focus(); return; }
+    if (z < a) { showErr(err, "The end date must be on or after the start date."); $("e-to").focus(); return; }
+    const btns = ["e-share", "e-csv", "e-pdf"].map($); btns.forEach(b => b.disabled = true);
+    const f = await call(() => Api.exportFile("schedule", format, exportQuery({ from: a, to: z })), x => showErr(err, x));
+    btns.forEach(b => { if (b.isConnected) b.disabled = false; });
+    if (!f) return;
+    if (!share) { Api.saveFile(f); done({ text: `Downloaded ${f.name}.` }); return; }
+    /* Share: the device's share sheet where the browser can share files; otherwise the file is downloaded to be attached by hand. */
+    let file = null; try { file = new File([f.blob], f.name, { type: "application/pdf" }); } catch (e) {}
+    if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+      try { await navigator.share({ files: [file], title: "My room bookings", text: `My room bookings, ${a} to ${z}` }); done({ text: `Shared ${f.name}.` }); return; }
+      catch (x) { if (x && x.name === "AbortError") return; } // the user closed the share sheet: stay in the dialog
+    }
+    Api.saveFile(f); done({ kind: "note", text: `This browser cannot share files directly, so ${f.name} was downloaded. Attach it to an e-mail or a message to share it.` });
+  };
+  $("e-close").onclick = closeDlg;
+  $("e-csv").onclick = () => run("csv"); $("e-share").onclick = () => run("pdf", true);
+  $("eForm").onsubmit = e => { e.preventDefault(); run("pdf"); };
+}
+
 function bookingDlg(ev) {
   const own = ev.own, known = own || ev.purpose != null;
   openDlg(`<div><span class="eyebrow">${known ? esc(ev.id) : "Booking"} · ${esc(ev.status === "Approved" ? "Confirmed" : ev.status)}${ev.protected ? " · Timetable" : ""}</span><h2>${esc(known ? ev.purpose : "Booked by another user")}</h2></div>
@@ -1949,7 +2031,12 @@ async function pageOptimize(el) {
   };
   drawRight(); drawPast();
 }
-function openDlg(html, wide) { $("dlgBody").innerHTML = html; const d = $("dlg"); d.classList.toggle("wide", !!wide); if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); } }
+/* US20: the dialog is named after its heading, so a screen reader announces what opened. */
+function openDlg(html, wide) {
+  $("dlgBody").innerHTML = html; const d = $("dlg"), h = $("dlgBody").querySelector("h2");
+  if (h) { h.id = "dlgTitle"; d.setAttribute("aria-labelledby", "dlgTitle"); } else d.removeAttribute("aria-labelledby");
+  d.classList.toggle("wide", !!wide); if (!d.open) { if (d.showModal) d.showModal(); else d.setAttribute("open", ""); }
+}
 function closeDlg() { const d = $("dlg"); if (d.open) { if (d.close) d.close(); else d.removeAttribute("open"); } }
 
 /* Boot */
@@ -1965,6 +2052,17 @@ try {
   }
 } catch (e) {}
 try { const h = routeOf(); if (ROUTES[h]) route = h; } catch (e) {}
+/* US19: a shared report link (?from=…&to=…#analytics or #occupancy) opens the page for that period. If the visitor has
+   to log in first, the page opens after the login; the usual role check decides whether they may see it. */
+let sharedRoute = null;
+try {
+  const sp = new URLSearchParams(location.search), day = k => /^\d{4}-\d{2}-\d{2}$/.test(sp.get(k) || "") ? sp.get(k) : "";
+  if (day("from") && day("to")) {
+    if (route === "analytics") anState = { preset: "custom", from: day("from"), to: day("to") };
+    if (route === "occupancy") occState = { building: sp.get("building") || "", type: sp.get("type") || "", from: day("from"), to: day("to") };
+    if (["analytics", "occupancy"].includes(route) && !Api.hasToken()) sharedRoute = route;
+  }
+} catch (e) {}
 window.addEventListener("popstate", () => { if (me && ["facilities", "analytics", "timetable"].includes(route) && routeOf() === route) render(); }); // Back / Forward between the two Facility management tabs
 window.addEventListener("hashchange", () => { const h = routeOf(); if (ROUTES[h] && h !== route) { route = h; render(); } });
 $("dlg").addEventListener("click", e => { if (e.target === $("dlg")) closeDlg(); });

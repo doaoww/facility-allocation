@@ -11,6 +11,7 @@ const { createMailer } = require("./mailer");
 const { createNotifier, toPrefs } = require("./notifications");
 const { createSupabaseAuth } = require("./supabaseAuth");
 const timetable = require("./timetable");
+const exportsLib = require("./exports");
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/, MIN_PASSWORD = 8;
 
 const ROLES = ["Student", "Faculty", "Facility Manager", "Admin"];
@@ -503,6 +504,13 @@ function createService(opts) {
       forecast, feedback: await feedbackStats(from, to), ms: Date.now() - t0
     };
   }
+
+  /* US19 helpers: the file format, a file name part, what the PDF template prints, and the file itself. */
+  const exportFormat = f => ["pdf", "csv"].includes(str(f).toLowerCase()) ? str(f).toLowerCase() : fail("VALIDATION", "Choose PDF or CSV.");
+  const fileSlug = v => str(v).replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase();
+  const orgName = () => str(opts.university !== undefined ? opts.university : process.env.UNIVERSITY_NAME);
+  const exportMeta = (s, o) => ({ by: `${s.name} (${s.role})`, generatedAt: now(), tz: tzOf((o || {}).tz), org: orgName() });
+  const exportFile = (name, fmt, csv, pdf) => fmt === "csv" ? { filename: name + ".csv", type: "text/csv; charset=utf-8", body: csv() } : { filename: name + ".pdf", type: "application/pdf", body: pdf() };
 
   /* US18: ratings left in [from, to): how many, the average, the split between bookings and recommendations and the
      number of ratings per star. Averages are null when there is nothing to average. */
@@ -999,9 +1007,8 @@ function createService(opts) {
     async occupancy(token, o) { await auth(token, ...STAFF); return occupancyReport(o); },
     /* The same report as CSV (per-room utilisation + heat-map). */
     async occupancyCsv(token, o) {
-      const r = await api.occupancy(token, o);
-      const slug = [r.building, r.type].filter(Boolean).join("-").replace(/[^A-Za-z0-9]+/g, "-").toLowerCase();
-      return { filename: `occupancy_${r.from}_${r.to}${slug ? "_" + slug : ""}.csv`, csv: analytics.occupancyCsv(r, { building: r.building, type: r.type }) };
+      const f = await api.exportOccupancy(token, o, "csv");
+      return { filename: f.filename, csv: f.body };
     },
 
     /* ===================== US9: Demand Forecasting ===================== */
@@ -1245,6 +1252,39 @@ function createService(opts) {
 
     /* ===================== US15: Admin Analytics Dashboard (Admin / Facility Manager) ===================== */
     async analytics(token, o) { await auth(token, ...STAFF); return analyticsReport(o); },
+
+    /* ===================== US19: Export & Share Schedules / Reports ===================== */
+    /* Every export runs the same session and role check as the page it comes from, builds the file from the same report
+       (so the figures match the screen) and is written to the audit log. Each returns { filename, type, body }: body is
+       a string for CSV and a Buffer for PDF. format is "pdf" or "csv". */
+    /* The signed-in user's own pending and confirmed bookings for local dates from..to (YYYY-MM-DD, at most one year;
+       default: today and the next 30 days). Never anyone else's: the same rows as My calendar. */
+    async exportSchedule(token, o, format) {
+      const s = await auth(token); o = o || {};
+      const fmt = exportFormat(format), tz = tzOf(o.tz), DAY = analytics.DAY, today = analytics.dayOf(now(), tz);
+      const fromDay = str(o.from) ? dateDay(o.from) : today, toDay = str(o.to) ? dateDay(o.to) : fromDay + 30;
+      if (toDay < fromDay) fail("VALIDATION", "The end date must be on or after the start date.");
+      if (toDay - fromDay > 366) fail("VALIDATION", "Choose a range of at most one year.");
+      const from = new Date(fromDay * DAY + tz * 60000), to = new Date((toDay + 1) * DAY + tz * 60000); // [from, to) in UTC
+      const bookings = (await q(`${BOOKING_SELECT} WHERE b.username = $1 AND b.status IN ${ACTIVE} AND b.start_ts < $3 AND b.end_ts > $2 ORDER BY b.start_ts, b.id`, [s.username, from, to])).map(toBooking);
+      const data = { user: { name: s.name, role: s.role }, from: analytics.dayStr(fromDay), to: analytics.dayStr(toDay), tz, bookings, generatedAt: now(), org: orgName() };
+      await audit(s.username, "Export", `Personal schedule (${fmt.toUpperCase()}), ${data.from} to ${data.to}, ${plural(bookings.length, "booking")}`);
+      return exportFile(`schedule_${fileSlug(s.username)}_${data.from}_${data.to}`, fmt, () => exportsLib.scheduleCsv(data), () => exportsLib.schedulePdf(data));
+    },
+    /* The analytics dashboard (US15) for the same date range: Admin and Facility Manager only. */
+    async exportAnalytics(token, o, format) {
+      const s = await auth(token, ...STAFF), fmt = exportFormat(format), r = await analyticsReport(o);
+      await audit(s.username, "Export", `Utilisation report (${fmt.toUpperCase()}), ${r.from} to ${r.to}`);
+      return exportFile(`utilisation-report_${r.from}_${r.to}`, fmt, () => exportsLib.analyticsCsv(r), () => exportsLib.analyticsPdf(r, exportMeta(s, o)));
+    },
+    /* The occupancy analysis (US10) with the same filters: Admin and Facility Manager only. */
+    async exportOccupancy(token, o, format) {
+      const s = await auth(token, ...STAFF), fmt = exportFormat(format), r = await occupancyReport(o);
+      const slug = fileSlug([r.building, r.type].filter(Boolean).join("-"));
+      await audit(s.username, "Export", `Occupancy report (${fmt.toUpperCase()}), ${r.from} to ${r.to}${r.building ? ", " + r.building : ""}${r.type ? ", " + r.type : ""}`);
+      return exportFile(`occupancy_${r.from}_${r.to}${slug ? "_" + slug : ""}`, fmt, () => analytics.occupancyCsv(r, { building: r.building, type: r.type }),
+        () => exportsLib.occupancyPdf(r, { ...exportMeta(s, o), building: r.building, type: r.type }));
+    },
 
     /* ===================== US16: Integration with the University Timetable (Admin / Facility Manager) ===================== */
     /* The page: where the feed comes from, the import log, the conflict report (open cases first) and the next classes. */

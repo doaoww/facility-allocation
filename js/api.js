@@ -24,6 +24,26 @@ const Api = (() => {
   const qs = o => Object.entries(o).filter(([, v]) => v !== "" && v != null && !(Array.isArray(v) && !v.length))
     .map(([k, v]) => encodeURIComponent(k) + "=" + encodeURIComponent(Array.isArray(v) ? v.join(",") : v)).join("&");
 
+  async function fetchFile(path, o) {
+    let res;
+    try { res = await fetch(path + "?" + qs(o || {}), { headers: token ? { authorization: "Bearer " + token } : {} }); }
+    catch (e) { throw new ApiError("NETWORK", "Cannot reach the server. Is it running?"); }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      if (data.code === "EXPIRED" || data.code === "UNAUTH") setToken(null);
+      const { code, message, ...extra } = data;
+      throw new ApiError(code || "SERVER", message || "Something went wrong.", extra);
+    }
+    const name = ((res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/) || [])[1] || path.split("/").pop();
+    return { name, blob: await res.blob() };
+  }
+  function saveFile(f) {
+    const url = URL.createObjectURL(f.blob), a = document.createElement("a");
+    a.href = url; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    return f;
+  }
+
   return {
     ApiError,
     hasToken: () => !!token,
@@ -66,23 +86,11 @@ const Api = (() => {
     forecast: o => call("GET", "/api/forecast?" + qs(o)),
     setEnrollment: (term, students) => call("PUT", `/api/enrollment/${encodeURIComponent(term)}`, { students }),
     occupancy: o => call("GET", "/api/occupancy?" + qs(o)),
-    /* US10: fetch the CSV with the session token and hand it to the browser as a download. */
-    async occupancyCsv(o) {
-      let res;
-      try { res = await fetch("/api/occupancy.csv?" + qs(o), { headers: token ? { authorization: "Bearer " + token } : {} }); }
-      catch (e) { throw new ApiError("NETWORK", "Cannot reach the server. Is it running?"); }
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        if (data.code === "EXPIRED" || data.code === "UNAUTH") setToken(null);
-        const { code, message, ...extra } = data;
-        throw new ApiError(code || "SERVER", message || "Something went wrong.", extra);
-      }
-      const name = ((res.headers.get("content-disposition") || "").match(/filename="([^"]+)"/) || [])[1] || "occupancy.csv";
-      const url = URL.createObjectURL(await res.blob()), a = document.createElement("a");
-      a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      return name;
-    },
+    /* US10 / US19: file downloads. The file is fetched with the session token (never a token in the URL) and handed to
+       the browser. exportFile(kind, format, query) returns { name, blob }; saveFile() starts the download. */
+    occupancyCsv: o => fetchFile("/api/export/occupancy.csv", o).then(f => saveFile(f).name),
+    exportFile: (kind, format, o) => fetchFile(`/api/export/${kind}.${format}`, o),
+    saveFile,
     decide: (id, decision, note) => call("POST", `/api/bookings/${encodeURIComponent(id)}/decision`, { decision, note }),
     recommend: r => call("POST", "/api/recommendations", r),
     /* US11 */

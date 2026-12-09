@@ -71,10 +71,13 @@ function buildApp(svc, opts) {
   app.put("/api/enrollment/:term", r((req, t) => svc.setEnrollment(t, req.params.term, req.body.students)));
   // US10
   app.get("/api/occupancy", r((req, t) => svc.occupancy(t, req.query)));
-  app.get("/api/occupancy.csv", async (req, res) => {
-    const { filename, csv } = await svc.occupancyCsv(tok(req), req.query);
-    res.set("content-disposition", `attachment; filename="${filename}"`).type("text/csv; charset=utf-8").send("﻿" + csv);
-  });
+  /* US19: a file download. CSV is sent as UTF-8 with a byte-order mark, so spreadsheets read it as UTF-8. */
+  const BOM = String.fromCharCode(0xFEFF);
+  const file = fn => async (req, res) => {
+    const f = await fn(req, tok(req));
+    res.set("content-disposition", `attachment; filename="${f.filename}"`).set("cache-control", "no-store").type(f.type).send(typeof f.body === "string" ? BOM + f.body : f.body);
+  };
+  app.get("/api/occupancy.csv", file((req, t) => svc.exportOccupancy(t, req.query, "csv")));
   // US6
   app.post("/api/recommendations", r((req, t) => svc.recommend(t, req.body)));
   // US11
@@ -108,6 +111,10 @@ function buildApp(svc, opts) {
   app.get("/api/feedback", r((req, t) => svc.listFeedback(t, req.query)));
   // US15
   app.get("/api/analytics", r((req, t) => svc.analytics(t, req.query)));
+  // US19: exports (PDF / CSV) of the personal schedule, the analytics dashboard and the occupancy analysis
+  app.get("/api/export/schedule.:format", file((req, t) => svc.exportSchedule(t, req.query, req.params.format)));
+  app.get("/api/export/analytics.:format", file((req, t) => svc.exportAnalytics(t, req.query, req.params.format)));
+  app.get("/api/export/occupancy.:format", file((req, t) => svc.exportOccupancy(t, req.query, req.params.format)));
   // US12
   app.get("/api/calendar/my", r((req, t) => svc.myCalendar(t, req.query)));
   app.get("/api/calendar/room/:id", r((req, t) => svc.roomCalendar(t, req.params.id, req.query)));

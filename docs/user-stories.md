@@ -59,3 +59,15 @@ As an admin, I want a dashboard showing key metrics (utilization rates, peak dem
 
 Responsibilities: overall utilisation, pending approvals, bookings in the period, top-10 requested rooms, peak hours, forecast vs actual; one date-range filter for everything; Admin and Facility Manager only; loads within 3 s for a month.
 Implemented in: `server/service.js` → `analyticsReport`, `analytics` (reuses `occupancyReport`); `server/analytics.js` → `forecastAccuracy` (reuses `forecast`); `js/app.js` → `pageAnalytics`.
+
+## US19 — Export & Share Schedules / Reports  (3 pts · Iteration 7 · Vakhitova Dilyara · depends on US12, US15)
+As a user, I want to export my personal schedule and, as an admin, the utilisation reports to PDF/CSV and share them, so that the information can be used outside the system.
+
+Responsibilities: personal schedule export (PDF, also CSV) for a selectable period; utilisation report with the analytics dashboard metrics and occupancy report as CSV and PDF; PDFs carry the university logo and the generation timestamp; CSV is UTF-8 with a clear header row; exports follow the role rules of the live pages (a shared link is only a link to the page and needs login and the role); every export is recorded in the audit log.
+Implemented in: `server/pdf.js` (PDF writer); `server/exports.js` (layouts); `server/service.js` → `exportSchedule`, `exportAnalytics`, `exportOccupancy`; `server/server.js` → `/api/export/*`; `js/api.js` → `exportFile`, `saveFile`; `js/app.js` → `exportScheduleDlg`, `exportReport`, `copyReportLink`.
+
+## US20 — Accessibility and Mobile Access  (8 pts · Mynbayeva Zhanel · depends on US4, US5)
+As a user with a disability or on a phone, I want the system to be usable with a keyboard, a screen reader and a small touch screen, so that everybody can find and book rooms.
+
+Responsibilities: WCAG 2.1 AA on all pages; everything reachable by keyboard with a visible focus; layout from 320 px without horizontal scrolling; touch targets at least 44 × 44 px; brand colours kept with text contrast ≥ 4.5:1 (3:1 large text); ARIA labels and landmarks; text alternatives for images and icons.
+Implemented in: `index.html` (skip link, live region); `js/app.js` → `go`, `announce`, `pageName`, `openDlg`, `eqTags`, `pageRecommend`, `pageBook`; `css/styles.css` (sections "US20", "Touch targets", contrast fixes).

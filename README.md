@@ -1,4 +1,4 @@
-# Campus Facility Allocation — User Stories 1–15
+# Campus Facility Allocation — User Stories 1–20
 
 Facility Allocation System with a Node.js (Express) backend on PostgreSQL.
 
@@ -19,6 +19,8 @@ Facility Allocation System with a Node.js (Express) backend on PostgreSQL.
 | US13 | Notifications & Reminders | Bell with unread count and dropdown in the header; Notifications page (mark as read / mark all as read, e-mail / in-app / reminder preferences); a notification (in-app and/or e-mail) on every booking change: submitted, approved, rejected, changes requested, modified, cancelled; reminder 24 h before a confirmed booking |
 | US14 | Equipment & Amenities Filtering | Equipment catalogue (id + name) on the Facility management page (Admin / Facility Manager); multi-select equipment filter with AND logic in Find a room, Recommendations and Book a room; the room's full equipment list on the facility detail and the booking page |
 | US15 | Admin Analytics Dashboard | Analytics (Admin / Facility Manager, also `/#admin/dashboard`): utilisation, pending approvals, bookings in the period, top-10 requested rooms, peak demand hours with heat-map, forecast vs actual; one period filter (this month, previous month, last 7 days, custom) for everything; links to Occupancy, Forecast and Approvals |
+| US19 | Export & Share Schedules / Reports | My calendar → **Export PDF** (own pending + confirmed bookings for a chosen period, as PDF or CSV, or shared through the device's share sheet); Analytics and Occupancy (Admin / Facility Manager) → **Export CSV**, **Export PDF**, **Copy link** (a link to the same page and period, which still requires login and the role). Every PDF page carries the logo, the university name and the generation time; CSV is UTF-8 with a header row; each export is written to the audit log |
+| US20 | Accessibility and Mobile Access | All pages: skip link, landmarks, page titles and announcements on navigation, labelled fields and icon buttons, visible focus, focus moved to confirmation messages, recommendation list readable by screen readers in ranking order, text contrast ≥ 4.5:1 in both themes, layout from 320 px without horizontal scrolling, touch targets ≥ 44 × 44 px, reduced-motion support |
 
 ## Run
 
@@ -77,6 +79,8 @@ Every booking change goes through one service (`server/notifications.js`), which
 
 The acceptance scenarios from the `US1QATest` … `US6QATest` sheets are automated in `tests/qa.test.js` (50 tests); User Story 10 is covered by `tests/occupancy.test.js` (13 tests, incl. a check of the utilisation against a manual calculation from the bookings table), US9 by `tests/forecast.test.js`, US11 by `tests/optimization.test.js` (the three acceptance scenarios, capacity / overlap checks, determinism, apply / discard, access control) and US12 by `tests/calendar.test.js` (own-bookings-only feed, room feed with anonymised requesters, date-range filtering). US14 is covered by `tests/equipment.test.js` (single and multi-select AND filtering, detail list, new catalogue items, role checks, the name-to-id migration), US13 by `tests/notifications.test.js` (e-mail + in-app on approval, reminders once and only for confirmed bookings, every preference combination, read state, the cron secret) and US15 by `tests/dashboard.test.js` (figures checked against the bookings table, period filter, access control, empty period, forecast vs actual). They run against a real PostgreSQL engine in memory, so they need no database setup:
 
+US19 is covered by `tests/export.test.js` (the three QA scenarios, date range, logo and timestamp on every PDF page, UTF-8 CSV, role checks, audit log) and US20 by `tests/accessibility.test.js` (palette contrast, labels, landmarks, focus handling, screen-reader markup of the recommendations, small-screen rules).
+
 ```
 npm test
 ```
@@ -107,9 +111,17 @@ tests/calendar.test.js   US12 calendar feed tests
 tests/equipment.test.js  US14 equipment catalogue and filtering tests
 tests/notifications.test.js  US13 notification and reminder tests
 tests/dashboard.test.js  US15 analytics dashboard tests
+tests/export.test.js     US19 export tests (PDF / CSV, permissions, audit log)
+tests/accessibility.test.js  US20 accessibility and mobile checks
+server/pdf.js         small PDF writer without dependencies (US19)
+server/exports.js     CSV and PDF layouts of the schedule and the reports (US19)
 docs/                 user stories and QA scenarios
 ```
 
 ## Demo tools
 
 The login page and the footer have demo tools: simulate an SSO outage, simulate 30 minutes of inactivity, open the admin URL as a non-admin, reset the demo data. Set `DEMO_TOOLS=off` in `.env` to remove them (do this on any shared deployment; "Reset demo data" wipes the database).
+
+## Exports (US19)
+
+`GET /api/export/schedule.pdf|csv?from=YYYY-MM-DD&to=YYYY-MM-DD` (any signed-in user, own bookings, at most 366 days), `GET /api/export/analytics.pdf|csv` and `GET /api/export/occupancy.pdf|csv` (Admin / Facility Manager, same filters as the pages). The name printed in the PDF header is `UNIVERSITY_NAME` from `.env`. The PDF logo is the app's brand mark drawn as vector graphics; the built-in PDF fonts cover Latin text, so Cyrillic and Kazakh text is transliterated in PDFs (CSV keeps the original text).

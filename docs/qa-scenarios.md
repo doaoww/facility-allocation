@@ -37,3 +37,14 @@ Rules: required start, end, purpose, attendees; role-based limits configurable i
 2. No suitable room → "No match" message with relaxation suggestions. "US6 Scenario 2"; manual: People 50 + Fume hood.
 3. Preferred building ranks higher. "US6 Scenario 3"; manual: People 40, Projector + Whiteboard, switch Preferred building between Main Building and Engineering Block.
 Scoring (rule-based, 100 points): capacity fit 45 (people ÷ seats), required equipment 25, preferred building 20, booking history 10. Only rooms free for the whole window are considered; each result shows its score and reasons; "Book this room" pre-fills the booking form.
+
+## US19QATest  (tests/export.test.js)
+1. User with bookings clicks "Export PDF" on My calendar → PDF with exactly those bookings, the logo and the generation date. "US19 Scenario 1"; manual: My calendar → Export PDF → Download PDF.
+2. Admin clicks "Export CSV" on Analytics → CSV whose rows equal the on-screen metrics of the period. "US19 Scenario 2"; manual: Analytics → Previous month → Export CSV.
+3. Student calls an admin report export endpoint → 403 ACCESS_DENIED, no file, nothing in the audit log. "US19 Scenario 3"; manual: log in as student, open `/api/export/analytics.csv`.
+
+## US20QATest  (tests/accessibility.test.js + browser checks)
+1. Keyboard only: Tab through Book a room, submit with Enter → request saved, focus on the "Request submitted" message. "US20 Scenario 1"; manual: do not touch the mouse.
+2. Screen reader on Recommendations → each room read as rank, name, capacity, match score, equipment, in the visual order. "US20 Scenario 2"; manual: NVDA / VoiceOver, list navigation.
+3. 360 px phone → Find a room and Book a room usable, no horizontal scrolling. "US20 Scenario 3"; manual: browser device toolbar at 360 px and 320 px, every page.
+4. Automated audit → no text below 4.5:1. "US20 Scenario 4" checks the palette; manual: run Lighthouse or axe DevTools on each page in the light and the dark theme.

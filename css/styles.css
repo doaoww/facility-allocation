@@ -1323,3 +1323,52 @@ button.ai-close{width:34px;height:34px;min-height:0;padding:0;border:0;border-ra
 @media (prefers-reduced-motion:reduce){.ai-launcher:hover{transform:none}}
 .ev.chip .t{color:var(--muted)}
 @media (min-width:1025px) and (max-width:1199px){ .rc-bar{flex-wrap:wrap} .rc-bar .rc-space{display:none} .rc-bar select{width:180px} }
+
+/* ---- US19: export and share buttons ---- */
+.an-export,.occ-csv{display:flex;flex-wrap:wrap;gap:8px}
+.cal-tools{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:center}
+button[aria-busy=true]{cursor:progress}
+
+/* ---- US20: accessibility and mobile access ---- */
+/* Skip link: the first stop of the Tab key; visible only while it has the focus. */
+.skip{position:absolute;left:16px;top:-100px;z-index:100;background:var(--primary);color:var(--on-primary);padding:12px 20px;border-radius:var(--r-md);font-weight:600;text-decoration:none}
+.skip:focus{top:12px}
+.login-main{display:flex;flex-direction:column;gap:32px;min-width:0}
+.login-main:focus{outline:none}
+h2.h1{font-family:var(--display);font-size:2.5rem;line-height:1.1;letter-spacing:-1px;font-weight:500}
+ul.tags{list-style:none;margin:0;padding:0}
+.rec-name{font-family:var(--body);font-size:1rem;font-weight:400;line-height:1.55}
+/* a visible focus ring on everything that takes the keyboard focus */
+textarea:focus-visible,summary:focus-visible,[role=tab]:focus-visible,[tabindex="0"]:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){ *,*::before,*::after{transition:none!important;animation:none!important;scroll-behavior:auto!important} }
+@media (max-width:768px){ h2.h1{font-size:2rem} }
+/* Touch targets: on phones and tablets (and on any touch screen) every control is at least 44 × 44 px, whatever size a
+   page gave it for the desktop. Not resized: a booking drawn in the calendar grid, whose height is its duration (the same
+   bookings are in the day view and under My requests), and links inside a sentence. */
+@media (max-width:768px), (pointer:coarse){
+  :is(#app,#dlg,#ai-widget) button:not(.ev):not(.link):not(.fcard),
+  :is(#app,#dlg,#ai-widget) :is(select,summary,textarea),
+  :is(#app,#dlg,#ai-widget) input:not([type=checkbox]):not([type=radio]){min-height:44px!important}
+  /* controls that are only an icon or a number also need the width (text buttons keep their natural width, so rows of tabs can still scroll) */
+  .icon-btn,button.ai-close,.theme-btn,.bell-btn,.menu-btn,.star,.pg,.cal-nav button,.pager button,details.tip>summary,details.row-menu>summary{min-width:44px!important}
+  button.link,a.small,a.an-more,.list a,.pager a{display:inline-flex;align-items:center;min-height:44px;min-width:44px}
+  nav.tabs a{display:flex;align-items:center;min-height:44px}
+  summary{cursor:pointer}
+  details.how>summary,details.row-menu>summary{display:inline-flex;align-items:center;justify-content:center}
+  .chip span{padding:12px 16px}
+  .check{min-height:44px}
+  input[type=checkbox]{width:22px;height:22px;flex:none}
+}
+@media (max-width:768px), (pointer:coarse){ .switch{min-height:44px} }
+/* Phones: a help or menu pop-over becomes a sheet at the bottom of the screen, so it can never reach past the edge. */
+@media (max-width:768px){
+  details.pop:not(.row-menu) .pop-body,details.pop.demo .demo-btns,.fc-demo details.pop.demo .demo-btns{position:fixed;left:16px;right:16px;top:auto;bottom:16px;width:auto;max-width:none;max-height:60vh;overflow:auto;transform:none}
+}
+@media (max-width:560px){ .cal-nav{flex-wrap:wrap;min-width:0} .cal-nav h2{white-space:normal;min-width:0} }
+/* Contrast (4.5:1): the time and room lines of a calendar booking use the body colour, and bookings of other users are no longer faded. */
+.ev .t,.ev .r,.ev.chip .t{color:var(--body-c)}
+.ev.other{opacity:1}
+@media (max-width:768px){ .fc-bar .fc-week{flex-wrap:wrap} }
+@media (max-width:1024px){ .rc-card{overflow-x:clip} }
+@media (max-width:400px){ .rc .rc-bar .cal-nav{flex-wrap:wrap} .rc .rc-bar .cal-nav h2{white-space:normal;min-width:0;flex:1 1 100%;overflow-wrap:anywhere} }
+.chart .col:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
